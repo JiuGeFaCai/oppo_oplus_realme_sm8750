@@ -100,8 +100,9 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     env:
-      # 原版 KernelSU + SUSFS 必须成对更新，确保 10_enable_susfs_for_ksu.patch 能完整应用。
-      OFFICIAL_KSU_REF: ${{ inputs.susfs_enable && 'f49be6952c43b9d960ab9ffa104a8f5e354b0c44' || 'main' }}
+      # 原版 KernelSU v3.3.2 (32767) 与上游适配补丁成对更新，内核侧保留 6.6.118 的 OKI 补丁。
+      OFFICIAL_KSU_REF: ${{ inputs.susfs_enable && 'fdd2012b811825045f757d6dc502707558f140f7' || 'main' }}
+      SUSFS_KSU_PATCH_REF: d7351e7bafb92a4e4ada170c96311ddb7a9b1815
       SUSFS_REF: ${{ inputs.ksu_type == 'ksu' && 'c7f303f504b36d25b9a2e753edde7cd927f47e4f' || 'oki-android15-6.6' }}
     outputs:
       ksuver: ${{ steps.ksu_version.outputs.ksuver }}
@@ -309,7 +310,9 @@ jobs:
             git -C susfs4ksu checkout --detach FETCH_HEAD
             if [[ ${{ github.event.inputs.ksu_type }} == "ksu" ]]; then
               echo "正在为原版 KernelSU (tiann/KernelSU)添加补丁..."
-              git -C KernelSU apply --whitespace=nowarn ../susfs4ksu/kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch
+              curl -fsSL --retry 3 "https://gitlab.com/api/v4/projects/simonpunk%2Fsusfs4ksu/repository/files/kernel_patches%2FKernelSU%2F10_enable_susfs_for_ksu.patch/raw?ref=$SUSFS_KSU_PATCH_REF" -o ksu-susfs.patch
+              echo "c46d1f433d2faad127be0c2fe69c8ad902dbac612db47f5690ab955c83358336  ksu-susfs.patch" | sha256sum -c -
+              git -C KernelSU apply --whitespace=nowarn ../ksu-susfs.patch
             fi
             curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/other_patch/69_hide_stuff.patch" -o ./common/69_hide_stuff.patch
             # 上游为 show_smaps_rollup 提供了两个互斥的补丁块，6.6.118 使用更新 last_vma_end 的版本。
